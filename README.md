@@ -1,6 +1,6 @@
 # Spatial Database & GIS Map: Department Building, Bahria University E-8
 
-ADBMS semester project. We surveyed the department building at Bahria University Islamabad (E-8 campus), stored its corners and entrances as spatial data in **Microsoft SQL Server**, built the building footprint polygon in SQL, measured it with spatial queries, and mapped it live in **QGIS** over satellite imagery.
+ADBMS semester project. We surveyed the department building at Bahria University Islamabad (E-8 campus), stored its corners and entrances as spatial data (with their latitude/longitude) in **Microsoft SQL Server** and **PostgreSQL + PostGIS**, built the building footprint polygon in SQL, measured it with spatial queries, and mapped it live in **QGIS** over satellite imagery.
 
 ![Department map](department_map.png)
 
@@ -39,6 +39,16 @@ Not sure what your server is called? Run `Get-Service MSSQL*` in PowerShell:
 - `MSSQL$SQLEXPRESS` means `.\SQLEXPRESS`
 - `MSSQLSERVER` means `localhost`
 
+### PostgreSQL + PostGIS version
+
+**You need:** [PostgreSQL 15+](https://www.postgresql.org/download/windows/) with pgAdmin 4, plus PostGIS. To add PostGIS, use Stack Builder → Spatial Extensions, or the [OSGeo bundle](https://download.osgeo.org/postgis/windows/).
+
+Double-click **`setup_postgres.bat`**. It logs in as `postgres` / `postgres` by default; if your password differs, run `.\setup_postgres.ps1 -Password yourpassword`. The script:
+1. creates `bu_e8_spatial`
+2. runs `postgis-version/schema.sql` and `postgis-version/queries.sql`
+3. writes the output to `results/query_results_postgis.txt`
+4. builds `department_map_postgis.qgz`, `.pdf` and `.png` from PostgreSQL
+
 ## Running it by hand
 
 - **SSMS:** connect to `.\SQLEXPRESS` with Windows Authentication. If you get *"The certificate chain was issued by an authority that is not trusted"*, click **Options >>**, tick **Trust server certificate** and connect. Open `schema.sql` and press F5, then do the same with `queries.sql`.
@@ -50,7 +60,7 @@ Not sure what your server is called? Run `Get-Service MSSQL*` in PowerShell:
 |---|---|
 | `coordinates.csv` | Field dataset: 13 points (C01–C08 corners, E01–E05 entrances) |
 | `schema.sql` | Database, tables, constraints, spatial indexes, data, polygon |
-| `queries.sql` | 10 spatial queries (4 required + 6 extra) |
+| `queries.sql` | 11 spatial queries (4 required + 7 extra) |
 | `results/query_results.txt` | Output of every query |
 | `department_map.qgz` | QGIS project (Google Satellite basemap + SQL Server layers + print layout) |
 | `department_map.pdf` / `.png` | Exported map: title, legend, north arrow, scale bar |
@@ -61,6 +71,9 @@ Not sure what your server is called? Run `Get-Service MSSQL*` in PowerShell:
 | `make_viva_doc.py` | Regenerates `VIVA_PREP.docx` |
 | `point-picker.html` | Tool used to collect coordinates on satellite imagery (open in a browser) |
 | `postgis-version/` | The same schema and queries for PostgreSQL + PostGIS |
+| `setup_postgres.ps1` / `setup_postgres.bat` | One-step setup of the PostgreSQL version |
+| `department_map_postgis.*` | The same map, read live from PostgreSQL |
+| `screenshots/pgadmin/` | pgAdmin 4 screenshots of the PostGIS queries |
 
 ## How it works (short version)
 

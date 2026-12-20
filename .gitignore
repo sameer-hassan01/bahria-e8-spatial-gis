@@ -10,3 +10,6 @@ __pycache__/
 *.aux.xml
 department_map.pgw
 department_map.png.aux.xml
+
+# browser automation scratch output
+.playwright-mcp/

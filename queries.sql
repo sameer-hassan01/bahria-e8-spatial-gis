@@ -109,3 +109,11 @@ FROM sys.spatial_indexes si
 JOIN sys.indexes i ON i.object_id = si.object_id AND i.index_id = si.index_id
 ORDER BY table_name, index_name;
 GO
+
+-- Query 11: The building's own coordinates (centre point + every corner as text)
+SELECT building_name, corner_count,
+       CAST(centroid_latitude  AS DECIMAL(10,7)) AS centroid_latitude,
+       CAST(centroid_longitude AS DECIMAL(11,7)) AS centroid_longitude,
+       wkt_coordinates
+FROM dbo.department_building_polygon;
+GO

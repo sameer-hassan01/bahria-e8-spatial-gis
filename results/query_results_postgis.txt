@@ -1,0 +1,164 @@
+﻿SELECT point_code, label, point_type, latitude, longitude, ST_AsText(geom) AS wkt_geometry
+FROM department_points
+ORDER BY point_id;
+ point_code |                   label                   | point_type |  latitude  | longitude  |         wkt_geometry         
+------------+-------------------------------------------+------------+------------+------------+------------------------------
+ C01        | gymnasium corner                          | corner     | 33.7156478 | 73.0285531 | POINT(73.0285531 33.7156478)
+ C02        | masjid corner                             | corner     | 33.7159023 | 73.0290467 | POINT(73.0290467 33.7159023)
+ C03        | nc corner                                 | corner     | 33.7157618 | 73.0291486 | POINT(73.0291486 33.7157618)
+ C04        | QuaidBlock corner                         | corner     | 33.7155475 | 73.0292344 | POINT(73.0292344 33.7155475)
+ C05        | entrance corner 1                         | corner     | 33.7155075 | 73.0290547 | POINT(73.0290547 33.7155075)
+ C06        | entrance corner 2                         | corner     | 33.7154674 | 73.0289876 | POINT(73.0289876 33.7154674)
+ C07        | bank corner                               | corner     | 33.7153514 | 73.0288374 | POINT(73.0288374 33.7153514)
+ C08        | tableTennis corner                        | corner     |  33.715503 | 73.0286551 | POINT(73.0286551 33.715503)
+ E01        | main entrance                             | entrance   | 33.7154784 | 73.0290279 | POINT(73.0290279 33.7154784)
+ E02        | masjid ground floor entrance              | entrance   | 33.7158532 | 73.0290923 | POINT(73.0290923 33.7158532)
+ E03        | Bites and Beans entrance                  | entrance   | 33.7154905 | 73.0285927 | POINT(73.0285927 33.7154905)
+ E04        | ground floor/ 1st floor corridor entrance | entrance   |  33.715485 | 73.0286416 | POINT(73.0286416 33.715485)
+ E05        | sick bay entrance                         | entrance   | 33.7153936 | 73.0286772 | POINT(73.0286772 33.7153936)
+(13 rows)
+
+SELECT
+    a.label AS from_point,
+    b.label AS to_point,
+    ROUND(ST_Distance(a.geom::geography, b.geom::geography)::NUMERIC, 2) AS distance_meters
+FROM department_points a, department_points b
+WHERE a.point_code = 'E01' AND b.point_code = 'C02';
+  from_point   |   to_point    | distance_meters 
+---------------+---------------+-----------------
+ main entrance | masjid corner |           47.05
+(1 row)
+
+SELECT
+    building_name,
+    ROUND(ST_Perimeter(geom::geography)::NUMERIC, 2) AS perimeter_meters,
+    ROUND(ST_Area(geom::geography)::NUMERIC, 2)      AS footprint_area_sq_meters
+FROM department_building_polygon;
+                building_name                | perimeter_meters | footprint_area_sq_meters 
+---------------------------------------------+------------------+--------------------------
+ Department Building - Bahria University E-8 |           183.36 |                  2035.23
+(1 row)
+
+SELECT
+    p.point_code,
+    p.label,
+    ST_DWithin(p.geom::geography, b.geom::geography, 2.0) AS is_on_or_inside_building
+FROM department_points p
+CROSS JOIN department_building_polygon b
+ORDER BY p.point_id;
+ point_code |                   label                   | is_on_or_inside_building 
+------------+-------------------------------------------+--------------------------
+ C01        | gymnasium corner                          | t
+ C02        | masjid corner                             | t
+ C03        | nc corner                                 | t
+ C04        | QuaidBlock corner                         | t
+ C05        | entrance corner 1                         | t
+ C06        | entrance corner 2                         | t
+ C07        | bank corner                               | t
+ C08        | tableTennis corner                        | t
+ E01        | main entrance                             | t
+ E02        | masjid ground floor entrance              | t
+ E03        | Bites and Beans entrance                  | f
+ E04        | ground floor/ 1st floor corridor entrance | f
+ E05        | sick bay entrance                         | f
+(13 rows)
+
+SELECT
+    p.point_code,
+    p.label,
+    ROUND(ST_Distance(p.geom::geography, ST_ExteriorRing(b.geom)::geography)::NUMERIC, 2) AS meters_from_wall,
+    CASE WHEN ST_Intersects(p.geom, b.geom) THEN 'inside' ELSE 'outside' END AS position
+FROM department_points p
+CROSS JOIN department_building_polygon b
+WHERE p.point_type = 'entrance'
+ORDER BY meters_from_wall;
+ point_code |                   label                   | meters_from_wall | position 
+------------+-------------------------------------------+------------------+----------
+ E02        | masjid ground floor entrance              |             0.79 | outside
+ E01        | main entrance                             |             1.18 | outside
+ E04        | ground floor/ 1st floor corridor entrance |             2.30 | outside
+ E03        | Bites and Beans entrance                  |             5.69 | outside
+ E05        | sick bay entrance                         |             7.16 | outside
+(5 rows)
+
+SELECT
+    ST_IsValid(geom)              AS is_valid,
+    ST_NPoints(geom) - 1          AS corner_count,
+    GeometryType(geom)            AS shape_type,
+    ST_AsText(ST_Centroid(geom))  AS centroid_wkt
+FROM department_building_polygon;
+ is_valid | corner_count | shape_type |                centroid_wkt                
+----------+--------------+------------+--------------------------------------------
+ t        |            8 | POLYGON    | POINT(73.02890698714675 33.71562663094928)
+(1 row)
+
+WITH c AS (
+    SELECT point_id, point_code, geom,
+           LEAD(point_code) OVER w AS next_code,
+           LEAD(geom)       OVER w AS next_geom,
+           FIRST_VALUE(point_code) OVER w AS first_code,
+           FIRST_VALUE(geom)       OVER w AS first_geom
+    FROM department_points
+    WHERE point_type = 'corner'
+    WINDOW w AS (ORDER BY point_id ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING)
+)
+SELECT point_code || ' -> ' || COALESCE(next_code, first_code) AS wall,
+       ROUND(ST_Distance(geom::geography, COALESCE(next_geom, first_geom)::geography)::NUMERIC, 2) AS length_m
+FROM c
+ORDER BY point_id;
+    wall    | length_m 
+------------+----------
+ C01 -> C02 |    53.76
+ C02 -> C03 |    18.22
+ C03 -> C04 |    25.06
+ C04 -> C05 |    17.24
+ C05 -> C06 |     7.65
+ C06 -> C07 |    18.96
+ C07 -> C08 |    23.84
+ C08 -> C01 |    18.64
+(8 rows)
+
+SELECT p.point_code, p.label,
+       ROUND(ST_Distance(p.geom::geography, e.geom::geography)::NUMERIC, 2) AS distance_meters
+FROM department_points p,
+     (SELECT geom FROM department_points WHERE point_code = 'E01') e
+WHERE p.point_type = 'entrance' AND p.point_code <> 'E01'
+ORDER BY p.geom <-> e.geom
+LIMIT 3;
+ point_code |                   label                   | distance_meters 
+------------+-------------------------------------------+-----------------
+ E05        | sick bay entrance                         |           33.84
+ E02        | masjid ground floor entrance              |           42.00
+ E04        | ground floor/ 1st floor corridor entrance |           35.81
+(3 rows)
+
+SELECT p.point_code, p.label,
+       ROUND(ST_Distance(p.geom::geography, ST_Centroid(b.geom)::geography)::NUMERIC, 2) AS meters_from_centre
+FROM department_points p
+CROSS JOIN department_building_polygon b
+WHERE ST_DWithin(p.geom::geography, ST_Centroid(b.geom)::geography, 25)
+ORDER BY meters_from_centre;
+ point_code |       label       | meters_from_centre 
+------------+-------------------+--------------------
+ C05        | entrance corner 1 |              19.03
+ C06        | entrance corner 2 |              19.18
+ E01        | main entrance     |              19.90
+(3 rows)
+
+SELECT tablename, indexname, indexdef
+FROM pg_indexes
+WHERE indexdef ILIKE '%gist%'
+ORDER BY tablename, indexname;
+          tablename          |              indexname               |                                                 indexdef                                                  
+-----------------------------+--------------------------------------+-----------------------------------------------------------------------------------------------------------
+ department_building_polygon | idx_department_building_polygon_geom | CREATE INDEX idx_department_building_polygon_geom ON public.department_building_polygon USING gist (geom)
+ department_points           | idx_department_points_geom           | CREATE INDEX idx_department_points_geom ON public.department_points USING gist (geom)
+(2 rows)
+
+SELECT building_name, corner_count, centroid_latitude, centroid_longitude, wkt_coordinates
+FROM department_building_polygon;
+                building_name                | corner_count | centroid_latitude | centroid_longitude |                                                                                                 wkt_coordinates                                                                                                 
+---------------------------------------------+--------------+-------------------+--------------------+-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Department Building - Bahria University E-8 |            8 |        33.7156266 |          73.028907 | POLYGON((73.0285531 33.7156478,73.0290467 33.7159023,73.0291486 33.7157618,73.0292344 33.7155475,73.0290547 33.7155075,73.0289876 33.7154674,73.0288374 33.7153514,73.0286551 33.715503,73.0285531 33.7156478))
+(1 row)
+

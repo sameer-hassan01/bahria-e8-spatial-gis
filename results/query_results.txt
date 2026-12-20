@@ -71,3 +71,6 @@ department_building_polygon SIX_department_building_polygon_geog GEOGRAPHY GEOGR
 department_building_polygon SIX_department_building_polygon_geom GEOMETRY GEOMETRY_AUTO_GRID
 department_points SIX_department_points_geog GEOGRAPHY GEOGRAPHY_AUTO_GRID
 department_points SIX_department_points_geom GEOMETRY GEOMETRY_AUTO_GRID
+building_name corner_count centroid_latitude centroid_longitude wkt_coordinates
+------------- ------------ ----------------- ------------------ ---------------
+Department Building - Bahria University E-8 8 33.7156266 73.0289070 POLYGON((73.0285531 33.7156478, 73.0290467 33.7159023, 73.0291486 33.7157618, 73.0292344 33.7155475, 73.0290547 33.7155075, 73.0289876 33.7154674, 73.0288374 33.7153514, 73.0286551 33.7155030, 73.0285531 33.7156478))

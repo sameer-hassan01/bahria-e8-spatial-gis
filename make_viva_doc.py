@@ -145,8 +145,8 @@ P("How the project was built, step by step, and everything you need for the viva
 
 H("1. The project in 60 seconds (say this first)")
 P("We built a spatial database of our department building at Bahria University E-8. We recorded 13 real "
-  "coordinates (8 building corners and 5 entrances) and stored them in Microsoft SQL Server using its spatial "
-  "data types, GEOMETRY and GEOGRAPHY. The database automatically joins the 8 corners into the building's "
+  "coordinates (8 building corners and 5 entrances) and stored them, with their latitude and longitude, in "
+  "Microsoft SQL Server (GEOMETRY and GEOGRAPHY types) and in PostgreSQL with PostGIS. The database automatically joins the 8 corners into the building's "
   "footprint polygon. We added spatial indexes and ran spatial SQL that measures real-world distances in "
   "metres, the building's perimeter (183.36 m) and floor footprint area (2,035.23 m²), and checks which entrances "
   "lie on the building outline. Finally we connected QGIS directly to the database and produced a map of the "
@@ -161,6 +161,8 @@ T(["Key result", "Value"], [
     ["Entrances on the building outline (≤ 2 m)", "E01 main entrance, E02 masjid ground-floor entrance"],
     ["Entrances away from the outline", "E04 corridor (2.30 m), E03 Bites and Beans (5.69 m), E05 sick bay (7.16 m)"],
     ["Polygon valid?", "Yes (STIsValid = 1), 8 corners, clockwise"],
+    ["Building centre (centroid)", "33.7156266 N, 73.0289070 E"],
+    ["Databases", "SQL Server 2022 and PostgreSQL 17 + PostGIS 3.7: identical results"],
 ], widths=[6, 10.5])
 
 # ------------------------------------------------------------------ why
@@ -177,14 +179,16 @@ H("3. Tools we used and why")
 T(["Tool", "Role", "Why this one"], [
     ["Microsoft SQL Server 2022 Express", "The database (DBMS)", "Our ADBMS labs were done in SQL Server; it has built-in spatial types, functions and spatial indexes."],
     ["SQL Server Management Studio (SSMS) 20", "Writing and running SQL, result screenshots", "Standard GUI for SQL Server (the equivalent of pgAdmin)."],
+    ["PostgreSQL 17 + PostGIS 3.7", "The same database, as specified in the brief", "Open-source DBMS; PostGIS adds GEOMETRY/GEOGRAPHY types, ST_ functions and GiST indexes."],
+    ["pgAdmin 4", "Running the PostGIS queries, screenshots", "Standard GUI for PostgreSQL, as specified in the brief."],
     ["QGIS 3.44.15 LTR", "GIS: draws the map from the database", "Free, professional GIS; connects directly to SQL Server; LTR = long-term-release, stable."],
     ["Google Satellite (XYZ tiles)", "Background imagery on the map", "High-resolution imagery of the campus, as specified in the project guide."],
     ["Point picker (point-picker.html)", "Collecting coordinates", "A small web tool we used to click exact corners on satellite imagery (GPS was unreliable on campus)."],
     ["Python + PyQGIS (build_map.py)", "Automates building the QGIS project and exporting the map", "Makes the map reproducible: re-run it after any data change."],
 ], widths=[4.5, 4.5, 7.5])
-P("Note on the brief: the guide was written for PostgreSQL + PostGIS + pgAdmin. Because our labs used SQL Server we "
-  "implemented the project in SQL Server. Every PostGIS step has a direct SQL Server equivalent (Section 7). "
-  "A PostGIS version of the scripts is also kept in the postgis-version folder.", italic=True)
+P("Note on the brief: the guide specifies PostgreSQL + PostGIS + pgAdmin, and our labs used SQL Server, so we built "
+  "the database in both. The main walkthrough below uses SQL Server; Section 7 shows the PostGIS version and how each "
+  "step maps across. Both give the same results (2,035.23 m², 183.36 m).", italic=True)
 
 # ------------------------------------------------------------------ build
 H("4. How we built it, step by step")
@@ -279,10 +283,13 @@ B("For GEOGRAPHY, SQL Server uses the left-hand rule: the inside of the polygon 
   "GEOMETRY is flat and does not care about direction.", "3. Ring orientation (great viva point): ")
 B("MakeValid() repairs any invalid geometry (for example self-crossing edges). Ours was already valid; it is a safety step.",
   "4. MakeValid: ")
+B("Besides the shape itself, the polygon table stores readable coordinates: centroid_latitude and centroid_longitude "
+  "(the building's centre, 33.7156266, 73.0289070, from STCentroid) and wkt_coordinates (every corner as text). "
+  "Query 11 shows them.", "5. Coordinates of the building: ")
 
 H("Step 5: Spatial SQL queries (queries.sql)", 2)
 P("All distances and areas use the GEOGRAPHY column, so the answers are real metres and square metres on the WGS 84 "
-  "ellipsoid. Queries 1–4 are required by the brief; 5–10 are extras for the viva.")
+  "ellipsoid. Queries 1–4 are required by the brief; 5–11 are extras for the viva.")
 T(["#", "Question answered", "Main SQL Server function", "Result"], [
     ["1", "List every point with its geometry as text", "geom.STAsText()", "13 rows, e.g. POINT (73.0285531 33.7156478)"],
     ["2", "Distance from main entrance (E01) to masjid corner (C02)", "a.geog.STDistance(b.geog)", "47.05 m"],
@@ -294,6 +301,7 @@ T(["#", "Question answered", "Main SQL Server function", "Result"], [
     ["8", "3 entrances nearest the main entrance (KNN)", "TOP(3) … ORDER BY STDistance", "Sick bay 33.84 m, corridor 35.81 m, café 40.36 m"],
     ["9", "Points within 25 m of the building centre (forced through the spatial index)", "WITH (INDEX(...)), EnvelopeCenter()", "C05, C06, E01"],
     ["10", "Proof the spatial indexes exist", "sys.spatial_indexes", "4 indexes"],
+    ["11", "The building's own coordinates", "centroid + wkt_coordinates columns", "33.7156266, 73.0289070; 8 corners as WKT"],
 ], widths=[0.8, 5.6, 5, 5.1])
 P("Interpreting Query 4. E03 (Bites and Beans) and E05 (sick bay) are 5.69 m and 7.16 m from the main outline: "
   "they are entrances to separate structures (the café and the sick bay) beside the main block. E04 (corridor) is "
@@ -314,8 +322,11 @@ N("Polygon: yellow fill at 35% opacity with a bright outline. Points: categorise
   "Styling: ")
 N("The data is stored in EPSG:4326 (lat/long degrees), but the map is displayed in EPSG:3857 (Web Mercator) to match "
   "the satellite tiles. QGIS re-projects on the fly.", "Coordinate systems: ")
-N("A4 landscape print layout with title, map, legend, north arrow, scale bar (0–40 m), the area/perimeter read from "
-  "SQL Server, and a table of all points; exported to PDF and PNG.", "Print layout: ")
+N("A4 landscape print layout: title band; the main map framed by a latitude/longitude grid (EPSG:4326 coordinates "
+  "every 0.0002°); north arrow; scale bar (0–40 m); a locator inset showing where the building sits on campus; the "
+  "area and perimeter read live from the database; the legend; and a table of every point with its latitude and "
+  "longitude. Exported to PDF and PNG. A second copy (department_map_postgis) reads the same layers from PostgreSQL.",
+  "Print layout: ")
 P("We built the QGIS project with a Python script (build_map.py) so it can be re-created in seconds. "
   "Opening department_map.qgz in QGIS shows the same project, connected live to SQL Server.")
 
@@ -354,7 +365,8 @@ T(["", "GEOMETRY", "GEOGRAPHY"], [
 ], widths=[4.3, 6.1, 6.1])
 
 # ------------------------------------------------------------------ PostGIS mapping
-H("7. If the examiner asks about PostGIS (the brief's version)")
+H("7. The PostgreSQL + PostGIS version")
+P("The same database also runs in PostgreSQL 17 with PostGIS 3.7 (postgis-version/schema.sql and queries.sql, set up by setup_postgres.bat). The table below maps every step; the results are identical.")
 T(["PostGIS (brief)", "SQL Server (our project)"], [
     ["CREATE EXTENSION postgis", "Built in: nothing to install"],
     ["GEOMETRY(Point, 4326)", "GEOMETRY column + CHECK (geom.STSrid = 4326)"],
@@ -458,6 +470,18 @@ qa = [
     ("What does GO do? Why SET QUOTED_IDENTIFIER ON?",
      "GO is a batch separator understood by SSMS/sqlcmd, not a T-SQL statement. QUOTED_IDENTIFIER (and related SET "
      "options) must be ON to create spatial indexes; SSMS has it on by default, sqlcmd does not, so the script sets it."),
+    ("Why did you build it in two databases?",
+     "The brief specifies PostgreSQL + PostGIS and pgAdmin, while our labs were in SQL Server. Building both shows the "
+     "concepts are the same: both store GEOMETRY, both measure on the WGS 84 ellipsoid (geography), both have spatial "
+     "indexes (GiST in PostGIS, grid tessellation in SQL Server), and both give 2,035.23 m² and 183.36 m."),
+    ("Where are the building's coordinates stored?",
+     "Every point has latitude and longitude columns plus its spatial object. The polygon table stores the building's "
+     "centre (centroid_latitude 33.7156266, centroid_longitude 73.0289070) and wkt_coordinates, the full list of corners "
+     "as text. Query 1 and Query 11 show them; the map's table and grid show them too."),
+    ("What is a GiST index (PostGIS)?",
+     "Generalized Search Tree. For geometry it stores bounding boxes in a balanced tree (an R-tree style index), so a "
+     "query first compares boxes (fast) and then runs the exact test only on candidates. The <-> operator in Query 8 "
+     "uses it for nearest-neighbour ordering."),
     ("What are the limitations and how could it be improved?",
      "Accuracy is limited by imagery (about 1–2 m); only one building and one floor; the polygon must be rebuilt after "
      "edits. Improvements: survey-grade GPS (RTK), all campus buildings, indoor rooms and floors, a view/trigger for the "
@@ -475,12 +499,15 @@ N("Open queries.sql, highlight each query and press F5 (or Execute). Point at th
 N("Optional: right-click the polygon's geom value in a SELECT result and open the 'Spatial results' tab to see the building drawn inside SSMS.")
 N("Open department_map.qgz in QGIS: the layers load from SQL Server; click a point with Identify Features to show its attributes.")
 N("Show department_map.pdf as the final print layout.")
+N("PostgreSQL version: open pgAdmin 4 → Servers → PostgreSQL 17 (password postgres) → Databases → bu_e8_spatial → "
+  "Query Tool; open postgis-version/queries.sql and run each query (select it, press F5). Open "
+  "department_map_postgis.qgz in QGIS to show the same map read from PostgreSQL.")
 
 H("10. Files in the project folder")
 T(["File", "What it is"], [
     ["coordinates.csv", "Deliverable 1: the 13 collected points."],
     ["schema.sql", "Deliverable 2: database, tables, constraints, spatial indexes, data, polygon."],
-    ["queries.sql", "Deliverable 3: 10 spatial queries (4 required + 6 extra)."],
+    ["queries.sql", "Deliverable 3: 11 spatial queries (4 required + 7 extra)."],
     ["department_map.qgz", "Deliverable 4: QGIS project (basemap + SQL Server layers + print layout)."],
     ["department_map.pdf / .png", "Deliverable 5: exported map."],
     ["screenshots/", "Deliverable 5: SSMS screenshots of each query and its results."],
@@ -489,6 +516,9 @@ T(["File", "What it is"], [
     ["build_map.py", "Python/PyQGIS script that builds the QGIS project and exports the map."],
     ["postgis-version/", "The same schema and queries written for PostgreSQL + PostGIS."],
     ["setup.bat / setup.ps1", "One-step setup on a new PC: builds the database, runs the queries and the map."],
+    ["setup_postgres.bat / .ps1", "The same one-step setup for PostgreSQL + PostGIS."],
+    ["department_map_postgis.*", "The same map, read live from PostgreSQL."],
+    ["screenshots/pgadmin/", "pgAdmin 4 screenshots of the PostGIS queries."],
     ["README.md", "Project overview and setup instructions (GitHub front page)."],
     ["VIVA_PREP.docx", "This document."],
 ], widths=[5, 11.5])
@@ -497,11 +527,11 @@ T(["File", "What it is"], [
 doc.add_page_break()
 H("Appendix: outputs")
 IMG(os.path.join(HERE, "department_map.png"), "Final QGIS print layout (department_map.png)", 16.5)
-shots = os.path.join(HERE, "screenshots")
-if os.path.isdir(shots):
-    for name in sorted(os.listdir(shots)):
-        if name.lower().endswith(".png"):
-            IMG(os.path.join(shots, name), f"SSMS: {name[:-4].replace('_', ' ')}", 16.5)
+for folder, tag in ((os.path.join(HERE, "screenshots"), "SSMS"), (os.path.join(HERE, "screenshots", "pgadmin"), "pgAdmin")):
+    if os.path.isdir(folder):
+        for name in sorted(os.listdir(folder)):
+            if name.lower().endswith(".png"):
+                IMG(os.path.join(folder, name), f"{tag}: {name[:-4].replace('_', ' ')}", 16.5)
 
 out = os.path.join(HERE, "VIVA_PREP.docx")
 doc.save(out)

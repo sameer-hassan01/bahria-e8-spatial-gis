@@ -79,10 +79,14 @@ GO
 
 /* 4. Building footprint polygon table */
 CREATE TABLE dbo.department_building_polygon (
-    building_id    INT          NOT NULL CONSTRAINT PK_department_building_polygon PRIMARY KEY CLUSTERED,
-    building_name  VARCHAR(100) NOT NULL,
-    geom           GEOMETRY     NOT NULL,
-    geog           GEOGRAPHY    NOT NULL
+    building_id         INT          NOT NULL CONSTRAINT PK_department_building_polygon PRIMARY KEY CLUSTERED,
+    building_name       VARCHAR(100) NOT NULL,
+    corner_count        INT          NOT NULL,
+    centroid_latitude   FLOAT        NOT NULL,   -- centre of the building, readable coordinates
+    centroid_longitude  FLOAT        NOT NULL,
+    wkt_coordinates     VARCHAR(MAX) NOT NULL,   -- every corner as "longitude latitude", ring closed
+    geom                GEOMETRY     NOT NULL,
+    geog                GEOGRAPHY    NOT NULL
 );
 GO
 
@@ -110,9 +114,16 @@ SET @wkt = CONCAT('POLYGON((', @ring, ', ', @first, '))');
 DECLARE @g GEOGRAPHY = geography::STGeomFromText(@wkt, 4326);
 IF @g.EnvelopeAngle() > 90 SET @g = @g.ReorientObject();
 
-INSERT INTO dbo.department_building_polygon (building_id, building_name, geom, geog)
+DECLARE @shape GEOMETRY = geometry::STGeomFromText(@wkt, 4326).MakeValid();
+
+INSERT INTO dbo.department_building_polygon
+       (building_id, building_name, corner_count, centroid_latitude, centroid_longitude, wkt_coordinates, geom, geog)
 VALUES (1, 'Department Building - Bahria University E-8',
-        geometry::STGeomFromText(@wkt, 4326).MakeValid(),
+        @shape.STNumPoints() - 1,
+        ROUND(@shape.STCentroid().STY, 7),           -- Y = latitude
+        ROUND(@shape.STCentroid().STX, 7),           -- X = longitude
+        @wkt,
+        @shape,
         @g);
 GO
 
