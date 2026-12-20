@@ -1,0 +1,14 @@
+point_code,label,point_type,latitude,longitude
+C01,gymnasium corner,corner,33.7156478,73.0285531
+C02,masjid corner,corner,33.7159023,73.0290467
+C03,nc corner,corner,33.7157618,73.0291486
+C04,QuaidBlock corner,corner,33.7155475,73.0292344
+C05,entrance corner 1,corner,33.7155075,73.0290547
+C06,entrance corner 2,corner,33.7154674,73.0289876
+C07,bank corner,corner,33.7153514,73.0288374
+C08,tableTennis corner,corner,33.7155030,73.0286551
+E01,main entrance,entrance,33.7154784,73.0290279
+E02,masjid ground floor entrance,entrance,33.7158532,73.0290923
+E03,Bites and Beans entrance,entrance,33.7154905,73.0285927
+E04,ground floor/ 1st floor corridor entrance,entrance,33.7154850,73.0286416
+E05,sick bay entrance,entrance,33.7153936,73.0286772

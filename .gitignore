@@ -1,0 +1,12 @@
+# course brief (not ours to publish)
+ADBMS Department GIS Project Requirements and Report.pdf
+
+# QGIS / Python / Office temp files
+*.qgz~
+*.qgs~
+__pycache__/
+*.pyc
+~$*.docx
+*.aux.xml
+department_map.pgw
+department_map.png.aux.xml
