@@ -22,7 +22,7 @@ from qgis.core import (
     QgsLayoutItemAttributeTable, QgsLayoutFrame, QgsLayoutTableColumn, QgsLayoutPoint,
     QgsLayoutSize, QgsUnitTypes, QgsLayoutExporter, QgsDistanceArea, QgsProviderRegistry,
     QgsSymbolLayerUtils, QgsPathResolver, QgsLayoutMeasurement, QgsWkbTypes, QgsRectangle,
-    QgsLegendStyle,
+    QgsLegendStyle, QgsReferencedRectangle,
 )
 from qgis.PyQt.QtCore import Qt
 from qgis.PyQt.QtGui import QColor, QFont
@@ -167,6 +167,9 @@ if w / h < fw / fh:
 else:
     h = w * fh / fw
 mp.setExtent(QgsRectangle(cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2))
+# starting view for the main QGIS window when the project is opened (zoomed to the building)
+proj.viewSettings().setDefaultViewExtent(
+    QgsReferencedRectangle(QgsRectangle(cx - w * 0.6, cy - h * 0.6, cx + w * 0.6, cy + h * 0.6), proj.crs()))
 mp.setLayers([pts, poly, sat])
 mp.setKeepLayerSet(True)
 mp.setFrameEnabled(True)
