@@ -13,3 +13,9 @@ department_map.png.aux.xml
 
 # browser automation scratch output
 .playwright-mcp/
+
+# raw video footage (large)
+video/clips/
+video/*.mp4
+
+video/tmp/
