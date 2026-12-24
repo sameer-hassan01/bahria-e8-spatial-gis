@@ -23,24 +23,26 @@ PGADMIN_CROP = (0, 0, 1440, 810)           # pgAdmin: the busy top-left of the 1
 QGIS_CROP = (9, 0, 1920, 1038)             # QGIS window minus its border
 
 SCENES = [
-    # id,   target s, parts, caption
+    # clip part: ("clip", file, in, out, crop, seconds_share, mode)
+    #   mode "hold"      play at normal speed, freeze the last frame for any extra time (results grids)
+    #   mode "stretch"   speed the footage up or down to fill its share (0.45x..1.6x of normal duration)
+    #   mode "holdstart" freeze the FIRST frame for the extra time, then play (lets narration catch up)
     ("S01", 12, [("card", "01_title")], None),
     ("S02", 23, [("card", "02_problem")], None),
     ("S03", 20, [("card", "03_architecture")], None),
-    ("S04", 35, [("clip", "03_point_picker.mp4", 4.5, None, None)], "lt_capture"),
-    ("S05", 35, [("clip", "ssms_Q00_table_structure.mp4", 0, None, SSMS_CROP),
-                 ("clip", "ssms_Q01_points_wkt.mp4", 0, None, SSMS_CROP)], "lt_schema"),
-    ("S06", 55, [("clip", "ssms_Q02_distance_E01_C02.mp4", 0, None, SSMS_CROP),
-                 ("clip", "ssms_Q03_perimeter_area.mp4", 0, None, SSMS_CROP),
-                 ("clip", "ssms_Q04_within_2m.mp4", 0, None, SSMS_CROP),
-                 ("clip", "ssms_Q11_building_coordinates.mp4", 0, None, SSMS_CROP),
-                 ("clip", "ssms_Q10_spatial_indexes.mp4", 0, None, SSMS_CROP)], "lt_queries"),
+    ("S04", 35, [("clip", "03_point_picker.mp4", 4.5, 34.5, None, 1, "holdstart")], "lt_capture"),
+    ("S05", 35, [("clip", "ssms_Q00_table_structure.mp4", 0, None, SSMS_CROP, 24, "hold"),
+                 ("clip", "ssms_Q01_points_wkt.mp4", 0, None, SSMS_CROP, 12, "hold")], "lt_schema"),
+    ("S06", 55, [("clip", "ssms_Q02_distance_E01_C02.mp4", 0, None, SSMS_CROP, 8, "hold"),
+                 ("clip", "ssms_Q03_perimeter_area.mp4", 0, None, SSMS_CROP, 15, "hold"),
+                 ("clip", "ssms_Q11_building_coordinates.mp4", 0, None, SSMS_CROP, 6, "hold"),
+                 ("clip", "ssms_Q10_spatial_indexes.mp4", 0, None, SSMS_CROP, 6, "hold")], "lt_queries"),
     ("S07", 25, [("card", "04_concepts")], None),
-    ("S08", 46, [("clip", "05_pgadmin.mp4", 6.5, 12.0, PGADMIN_CROP),
-                 ("clip", "05_pgadmin.mp4", 20.0, 21.0, PGADMIN_CROP, 6.0),   # CREATE TABLE geometry(Polygon,4326), held
-                 ("clip", "05_pgadmin.mp4", 26.5, 54.4, PGADMIN_CROP),
-                 ("clip", "05_pgadmin.mp4", 54.4, 61.6, PGADMIN_CROP)], "lt_postgis"),
-    ("S09", 55, [("clip", "06_qgis_live.mp4", 0, 58.0, QGIS_CROP)], "lt_qgis"),
+    ("S08", 46, [("clip", "05_pgadmin.mp4", 6.5, 12.0, PGADMIN_CROP, 11.6, "stretch"),
+                 ("clip", "05_pgadmin.mp4", 20.0, 21.0, PGADMIN_CROP, 7.6, "hold"),       # CREATE TABLE geometry(Polygon,4326)
+                 ("clip", "05_pgadmin.mp4", 26.5, 54.4, PGADMIN_CROP, 12.5, "stretch"),
+                 ("clip", "05_pgadmin.mp4", 54.4, 61.6, PGADMIN_CROP, 3.6, "stretch")], "lt_postgis"),
+    ("S09", 55, [("clip", "06_qgis_live.mp4", 0, 58.0, QGIS_CROP, 1, "stretch")], "lt_qgis"),
     ("S10", 25, [("kenburns", None)], "lt_layout"),
     ("S11", 20, [("card", "05_results")], None),
     ("S12", 10, [("card", "06_closing")], None),
@@ -90,15 +92,26 @@ def render_scene(sid, target, parts, caption):
                  "-frames:v", str(n), "-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-pix_fmt", "yuv420p", po])
         else:
             name, t_in, t_out, crop = p[1], p[2], p[3], p[4]
+            mode = p[6] if len(p) > 6 else "hold"
             k = clip_parts.index(p)
             share = target * weight[k] / total_nat           # this piece's share of the scene
-            use = min(natural[k], share)                      # trim if the scene is shorter than the footage
-            hold = max(0.0, share - use)                      # freeze the last frame (results) if longer
+            nat = natural[k]
             vf = []
             if crop: vf.append("crop={2}:{3}:{0}:{1}".format(*crop))
             vf.append(NORM)
-            if hold > 0.01: vf.append(f"tpad=stop_mode=clone:stop_duration={hold:.3f}")
-            run(["-ss", f"{t_in:.3f}", "-t", f"{use:.3f}", "-i", os.path.join(CLIPS, name), "-vf", ",".join(vf),
+            if mode == "stretch":
+                f = min(1.6, max(0.45, share / nat))         # >1 slower, <1 faster
+                vf.append(f"setpts={f:.4f}*PTS")
+                if nat * f < share - 0.01: vf.append(f"tpad=stop_mode=clone:stop_duration={share - nat * f:.3f}")
+            elif mode == "holdstart":
+                extra = max(0.0, share - nat)
+                if extra > 0.01: vf.append(f"tpad=start_mode=clone:start_duration={extra:.3f}")
+            else:
+                use = min(nat, share)
+                if share - use > 0.01: vf.append(f"tpad=stop_mode=clone:stop_duration={share - use:.3f}")
+                nat = use
+            vf.append(f"trim=duration={share:.3f},setpts=PTS-STARTPTS")
+            run(["-ss", f"{t_in:.3f}", "-t", f"{nat:.3f}", "-i", os.path.join(CLIPS, name), "-vf", ",".join(vf),
                  "-an", "-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-pix_fmt", "yuv420p", po])
         pieces.append(po)
     # join pieces, add caption (first 6 s) and a short fade in/out
